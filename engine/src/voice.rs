@@ -46,8 +46,8 @@ fn herm(buf: &[f32], p: f64) -> f64 {
 fn blep(t: f64, dt: f64) -> f64 { if t < dt { let t = t / dt; t + t - t * t - 1.0 } else if t > 1.0 - dt { let t = (t - 1.0) / dt; t * t + t + t + 1.0 } else { 0.0 } }
 
 impl Voice {
-    pub fn new(sr: f64) -> Voice {
-        Voice { on: false, id: 0, note: 0.0, t: 0.0, rel: -1.0, m: [0.0; NM], cu: [0.0; 2], fc: 0.0, vel: 0.0, f: [Flt::new(sr), Flt::new(sr)], st: Default::default(), lp: [0.0; 4], er: [0.0; 4], ev: [0.0; 4], fm: [0.0; BL], seed: 0, r: Rng(0), rnd: 0.0, slice: -1, from: 0.0, vr: [[0.0; 3]; NS], tl: None, clips: Vec::new(), end: 0.0 }
+    pub fn new(sr: f64, q: usize) -> Voice {
+        Voice { on: false, id: 0, note: 0.0, t: 0.0, rel: -1.0, m: [0.0; NM], cu: [0.0; 2], fc: 0.0, vel: 0.0, f: [Flt::new(sr, q), Flt::new(sr, q)], st: Default::default(), lp: [0.0; 4], er: [0.0; 4], ev: [0.0; 4], fm: [0.0; BL], seed: 0, r: Rng(0), rnd: 0.0, slice: -1, from: 0.0, vr: [[0.0; 3]; NS], tl: None, clips: Vec::new(), end: 0.0 }
     }
     pub fn start(&mut self, e: &mut Ctx, note: f64, vel: f64, o: Opt, id: u64) {
         let p = &e.p;
@@ -67,6 +67,7 @@ impl Voice {
             self.tl = Some(c);
         } else { self.clips = c; }
     }
+    pub fn set_quality(&mut self, sr: f64, q: usize) { self.f = [Flt::new(sr, q), Flt::new(sr, q)]; }
     /// (Re)démarre une source.
     fn init(&mut self, e: &mut Ctx, i: usize, clip: Option<i64>) {
         let (s, st, r) = (e.p.src[i].as_ref().unwrap(), &mut self.st[i], &mut self.r);
@@ -195,7 +196,7 @@ impl Voice {
             let fc = p.rv(pf(j, 0), &m) * 2f64.powf((base - 60.0) / 12.0 * p.rv(pf(j, 4), &m) / 100.0);
             if j == 1 && p.serial { let a = ab[0]; add(&mut ab[1], &a, n); }
             if j == 0 { self.fc = fc; }
-            if !used[j] && !(j == 1 && p.serial) && self.f[j].silent() { continue; }
+            if self.f[j].silent(used[j] || (j == 1 && p.serial)) { continue; }
             let [l, r] = &mut ab[j];
             self.f[j].run(&mut l[..n], &mut r[..n], p.flt[j].0, fc, p.rv(pf(j, 1), &m) / 100.0, p.rv(pf(j, 2), &m), p.rv(pf(j, 3), &m) / 100.0);
             if j == 1 || !p.serial { add(&mut bus[p.flt[j].1], &ab[j], n); }

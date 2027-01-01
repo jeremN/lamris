@@ -6,18 +6,36 @@ use crate::tables;
 use crate::voice::*;
 const NV: usize = 12;
 
-pub struct Engine { pub c: Ctx, v: Vec<Voice>, fx: [[Option<Fx>; 4]; 3], m: Mods, n: u64, ring: [Vec<f32>; 2], rw: usize, dc: [f64; 2], last: Option<usize>, gv: f64, idle: f64 }
+pub struct Engine { pub c: Ctx, v: Vec<Voice>, fx: [[Option<Fx>; 4]; 3], m: Mods, n: u64, ring: [Vec<f32>; 2], rw: usize, dc: [f64; 2], last: Option<usize>, gv: f64, idle: f64, q: usize, morph: Vec<(usize, f64, f64)>, left: f64, speed: f64 }
 impl Engine {
     /// `ring` : secondes gardées pour « Saisir ».
     pub fn new(sr: f64, ring: f64) -> Engine {
         let rn = ((sr * ring) as usize).max(1);
         let c = Ctx { sr, p: Patch::read(&[]), smp: vec![], ut: vec![], tables: Default::default(), seq: [0; NS], bend: 0.0, gp: [0.0; 4], last_note: None, hann: (0..=512).map(|i| (0.5 - 0.5 * (TAU * i as f64 / 512.0).cos()) as f32).collect() };
-        Engine { c, v: (0..NV).map(|_| Voice::new(sr)).collect(), fx: Default::default(), m: [0.0; NM], n: 0, ring: [vec![0.0; rn], vec![0.0; rn]], rw: 0, dc: [0.0; 2], last: None, gv: 0.0, idle: 0.0 }
+        Engine { c, v: (0..NV).map(|_| Voice::new(sr, 1)).collect(), fx: Default::default(), m: [0.0; NM], n: 0, ring: [vec![0.0; rn], vec![0.0; rn]], rw: 0, dc: [0.0; 2], last: None, gv: 0.0, idle: 0.0, q: 1, morph: Vec::with_capacity(NP), left: 0.0, speed: 0.0 }
     }
     pub fn set_patch(&mut self, p: Patch) {
-        for (l, fx) in p.lanes.iter().zip(&mut self.fx) { for (f, x) in l.fx.iter().zip(fx) { match f { None => *x = None, Some(f) => if x.as_ref().is_none_or(|x| x.kind != f.kind) { *x = Some(Fx::new(f.kind, self.c.sr)); } } } }
+        for (l, fx) in p.lanes.iter().zip(&mut self.fx) { for (f, x) in l.fx.iter().zip(fx) { match f { None => *x = None, Some(f) => if x.as_ref().is_none_or(|x| x.kind != f.kind) { *x = Some(Fx::new(f.kind, self.c.sr, self.q)); } } } }
         for s in p.src.iter().flatten().filter(|s| s.kind == Kind::Wt) { self.c.tables[s.table].get_or_insert_with(|| tables::builtin(s.table)); }
         self.c.p = p;
+        self.morph.clear();
+    }
+    /// Finesse du calcul des filtres et des distorsions : 1, 2 ou 4 fois la cadence.
+    pub fn set_quality(&mut self, q: usize) {
+        let q = match q { 0 | 1 => 1, 2 | 3 => 2, _ => 4 };
+        if q == self.q { return; }
+        self.q = q;
+        for v in &mut self.v { v.set_quality(self.c.sr, q); }
+        for f in self.fx.iter_mut().flatten().flatten().filter(|f| f.kind == fx::DIST || f.kind == fx::FILT) { *f = Fx::new(f.kind, self.c.sr, q); }
+    }
+    /// Un réglage changé à la main quitte le fondu en cours.
+    pub fn set_param(&mut self, id: usize, v: f64) { if let Some(p) = self.c.p.p.get_mut(id) { p.set(v); self.morph.retain(|m| m.0 != id); } }
+    /// Passe d'une scène à l'autre en `sec` secondes.
+    pub fn morph(&mut self, to: &[f64], sec: f64) {
+        self.morph.clear();
+        for (i, (p, &t)) in self.c.p.p.iter_mut().zip(to).enumerate() { if (p.v - t).abs() > 1e-9 { if sec > 0.0 { self.morph.push((i, p.v, t)); } else { p.set(t); } } }
+        self.left = 1.0;
+        self.speed = if sec > 0.0 { 1.0 / sec } else { 0.0 };
     }
     pub fn set_sample(&mut self, k: usize, s: Sample) { if self.c.smp.len() <= k { self.c.smp.resize_with(k + 1, || None); self.c.ut.resize_with(k + 1, || None); } self.c.smp[k] = Some(s); self.c.ut[k] = None; }
     /// Prépare la table d'ondes tirée d'un échantillon.
@@ -37,6 +55,11 @@ impl Engine {
     fn chunk(&mut self, l: &mut [f32], r: &mut [f32]) {
         let (n, c) = (l.len(), &mut self.c);
         let dt = n as f64 / c.sr;
+        if !self.morph.is_empty() {
+            self.left = (self.left - dt * self.speed).max(0.0);
+            for &(i, a, b) in &self.morph { c.p.p[i].set(b + (a - b) * self.left); }
+            if self.left == 0.0 { self.morph.clear(); }
+        }
         let mut bus: [Stereo; 3] = [[[0.0; BL]; 2]; 3];
         for i in 0..4 { c.gp[i] += c.p.lfo_hz(i, &self.m) * dt; }
         let mut any = false;

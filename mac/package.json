@@ -1,7 +1,7 @@
 {
   "name": "sampler",
   "productName": "Sampler",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Synthétiseur et sampler",
   "main": "main.js",
   "scripts": {

@@ -1,5 +1,6 @@
 //! Filtre stéréo et effets.
 use crate::math::*;
+use crate::over::Over;
 use crate::simd::F2;
 pub type Buf = [f32];
 
@@ -26,12 +27,18 @@ impl Line {
 }
 
 const VOW: [[f64; 3]; 5] = [[730.0, 1090.0, 2440.0], [530.0, 1840.0, 2480.0], [270.0, 2290.0, 3010.0], [570.0, 840.0, 2410.0], [300.0, 870.0, 2240.0]];
-pub struct Flt { sr: f64, s: [f64; 12], line: Option<Line> }
+pub struct Flt { sr: f64, s: [f64; 12], line: Option<Line>, q: usize, over: Option<Over>, tail: usize }
 impl Flt {
-    pub fn new(sr: f64) -> Flt { Flt { sr, s: [0.0; 12], line: None } }
-    pub fn reset(&mut self) { self.s = [0.0; 12]; if let Some(l) = &mut self.line { l.clear(); } }
+    /// `q` : finesse du calcul, 1, 2 ou 4.
+    pub fn new(sr: f64, q: usize) -> Flt { Flt { sr: sr * q as f64, s: [0.0; 12], line: None, q, over: (q > 1).then(|| Over::new(q)), tail: 0 } }
+    pub fn reset(&mut self) { self.s = [0.0; 12]; self.tail = 0; if let Some(o) = &mut self.over { o.clear(); } if let Some(l) = &mut self.line { l.clear(); } }
     #[allow(clippy::too_many_arguments)]
     pub fn run(&mut self, l: &mut Buf, r: &mut Buf, kind: i32, fc: f64, res: f64, drv: f64, mix: f64) {
+        // même sans filtre, le signal passe par le suréchantillonnage : A et B gardent ainsi le même retard
+        match self.over.take() { Some(mut o) => { o.run(l, r, |l, r| self.core(l, r, kind, fc, res, drv, mix)); self.over = Some(o); } None => self.core(l, r, kind, fc, res, drv, mix) }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn core(&mut self, l: &mut Buf, r: &mut Buf, kind: i32, fc: f64, res: f64, drv: f64, mix: f64) {
         if kind == 7 || mix <= 0.0 { return; }
         let sr = self.sr;
         let g0 = db(drv);
@@ -39,7 +46,7 @@ impl Flt {
         let fc = clamp(fc, 20.0, sr * 0.45);
         let s = &mut self.s;
         if kind == 5 {
-            let line = self.line.get_or_insert_with(|| Line::new(8192));
+            let line = self.line.get_or_insert_with(|| Line::new(8192 * self.q));
             let (d, fb) = (sr / fc, res * 0.985);
             for (a, b) in l.iter_mut().zip(r.iter_mut()) {
                 let p = line.at(d);
@@ -104,8 +111,8 @@ impl Flt {
         }
         for (k, x) in [s0, s1, s2, s3].into_iter().enumerate() { (s[k], s[k + 4]) = x.get(); }
     }
-    /// Vrai s'il ne reste rien à entendre dans le filtre.
-    pub fn silent(&self) -> bool { self.line.is_none() && self.s.iter().all(|x| x.abs() < 1e-9) }
+    /// Vrai s'il ne reste rien à entendre dans le filtre, `fed` disant s'il reçoit du son.
+    pub fn silent(&mut self, fed: bool) -> bool { self.tail = if fed { 2 } else { self.tail.saturating_sub(1) }; self.tail == 0 && self.line.is_none() && self.s.iter().all(|x| x.abs() < 1e-9) }
 }
 
 /// Courbes de distorsion ; même ordre que DIST dans web/engine.js.
@@ -129,18 +136,24 @@ const RV: [f64; 8] = [1423.0, 1637.0, 1867.0, 2131.0, 2473.0, 2791.0, 3187.0, 35
 
 /// Types d'effets ; même ordre que FX dans web/engine.js.
 pub const DIST: i32 = 0; pub const FILT: i32 = 1; pub const COMB: i32 = 2; pub const DLY: i32 = 3; pub const REV: i32 = 4; pub const CRUSH: i32 = 5; pub const CHOR: i32 = 6; pub const TRANS: i32 = 7;
-pub struct Fx { pub kind: i32, sr: f64, z: [f64; 8], n: i64, d: f64, flt: Flt, line: Line, pre: Line, rv: Vec<[f32; 8]>, w: usize }
+pub struct Fx { pub kind: i32, sr: f64, z: [f64; 8], n: i64, d: f64, flt: Flt, q: usize, over: Option<Over>, line: Line, pre: Line, rv: Vec<[f32; 8]>, w: usize }
 impl Fx {
-    pub fn new(kind: i32, sr: f64) -> Fx {
+    pub fn new(kind: i32, sr: f64, q: usize) -> Fx {
         let n = match kind { COMB | CHOR => 8192, DLY => 1 << 18, _ => 0 };
-        Fx { kind, sr, z: [0.0; 8], n: 0, d: 0.0, flt: Flt::new(sr), line: Line::new(n), pre: Line::new(if kind == REV { 8192 } else { 0 }), rv: vec![[0.0; 8]; if kind == REV { 16384 } else { 0 }], w: 0 }
+        Fx { kind, sr, z: [0.0; 8], n: 0, d: 0.0, flt: Flt::new(sr, if kind == FILT { q } else { 1 }), q, over: (kind == DIST && q > 1).then(|| Over::new(q)), line: Line::new(n), pre: Line::new(if kind == REV { 8192 } else { 0 }), rv: vec![[0.0; 8]; if kind == REV { 16384 } else { 0 }], w: 0 }
     }
     /// Coupe la queue sans rien réallouer.
-    pub fn clear(&mut self) { self.z = [0.0; 8]; self.n = 0; self.d = 0.0; self.flt.reset(); self.line.clear(); self.line.w = 0; self.pre.clear(); self.rv.fill([0.0; 8]); self.w = 0; }
+    pub fn clear(&mut self) { self.z = [0.0; 8]; self.n = 0; self.d = 0.0; self.flt.reset(); if let Some(o) = &mut self.over { o.clear(); } self.line.clear(); self.line.w = 0; self.pre.clear(); self.rv.fill([0.0; 8]); self.w = 0; }
     /// `q` : les cinq réglages en valeur réelle ; `sync` : durée du délai en secondes s'il suit le tempo.
     pub fn run(&mut self, l: &mut Buf, r: &mut Buf, q: &[f64; 5], model: i32, sync: Option<f64>) {
         let (sr, mix, z, n) = (self.sr, q[4] / 100.0, &mut self.z, l.len());
         match self.kind {
+            DIST if self.q > 1 => {
+                let hi = sr * self.q as f64;
+                let (g, bi, out, a) = (db(q[0]), q[1] / 100.0, db(q[3]), lp(hi, q[2].min(sr * 0.45)));
+                macro_rules! go { ($($k:literal)*) => { match model { $($k => { let dc = drive($k, bi); self.over.as_mut().unwrap().run(l, r, |l, r| for (c, b) in [l, r].into_iter().enumerate() { let mut y1 = z[c + 2]; for x in b.iter_mut() { let v = *x as f64; y1 += a * (drive($k, v * g + bi) - dc - y1); *x = (v * (1.0 - mix) + y1 * out * mix) as f32; } z[c + 2] = y1; }); })* _ => {} } } }
+                go!(0 1 2 3 4 5 6 7 8);
+            }
             DIST => {
                 let (g, bi, out, a) = (db(q[0]), q[1] / 100.0, db(q[3]), lp(sr, q[2].min(sr * 0.45)));
                 macro_rules! go { ($($k:literal)*) => { match model { $($k => { let dc = drive($k, bi); for (c, b) in [l, r].into_iter().enumerate() { let (mut p, mut y1) = (z[c], z[c + 2]); for x in b.iter_mut() { let v = *x as f64; let y = 0.5 * (drive($k, (v + p) * 0.5 * g + bi) + drive($k, v * g + bi)) - dc; p = v; y1 += a * (y - y1); *x = (v * (1.0 - mix) + y1 * out * mix) as f32; } z[c] = p; z[c + 2] = y1; } })* _ => {} } } }

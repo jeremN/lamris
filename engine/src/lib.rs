@@ -3,6 +3,7 @@
 pub mod engine;
 pub mod fx;
 pub mod math;
+pub mod over;
 pub mod patch;
 pub mod simd;
 pub mod tables;
@@ -22,7 +23,7 @@ mod ffi {
     /// Zone d'entrée de `n` nombres, à remplir avant `patch`.
     #[no_mangle] pub extern "C" fn input(n: usize) -> *mut f64 { let b = &mut host().buf; b.clear(); b.resize(n, 0.0); b.as_mut_ptr() }
     #[no_mangle] pub extern "C" fn patch() { let h = host(); h.e.set_patch(Patch::read(&h.buf)); }
-    #[no_mangle] pub extern "C" fn set(id: usize, v: f64) { if let Some(p) = host().e.c.p.p.get_mut(id) { p.set(v); } }
+    #[no_mangle] pub extern "C" fn set(id: usize, v: f64) { host().e.set_param(id, v); }
     /// Zones gauche et droite d'un son à recevoir, avant `sample`, `table_of` ou `detect`.
     #[no_mangle] pub extern "C" fn left(n: usize) -> *mut f32 { let b = &mut host().l; *b = vec![0.0; n]; b.as_mut_ptr() }
     #[no_mangle] pub extern "C" fn right(n: usize) -> *mut f32 { let b = &mut host().r; *b = vec![0.0; n]; b.as_mut_ptr() }
@@ -31,6 +32,10 @@ mod ffi {
     #[no_mangle] pub extern "C" fn on(note: f64, vel: f64, take: i32, slice: i32, solo: i32, seed: u32) { host().e.note_on(note, vel, Opt { take: take as i64, slice: slice as i64, solo: solo != 0, seed }); }
     #[no_mangle] pub extern "C" fn off(note: f64) { host().e.note_off(note); }
     #[no_mangle] pub extern "C" fn panic() { host().e.panic(); }
+    /// Finesse du calcul : 1, 2 ou 4.
+    #[no_mangle] pub extern "C" fn quality(k: usize) { host().e.set_quality(k); }
+    /// Glisse vers les valeurs rangées dans `input`, en `sec` secondes.
+    #[no_mangle] pub extern "C" fn morph(sec: f64) { let h = host(); h.e.morph(&h.buf, sec); }
     #[no_mangle] pub extern "C" fn bend(v: f64) { host().e.c.bend = v; }
     #[no_mangle] pub extern "C" fn out(c: usize) -> *const f32 { host().out[c & 1].as_ptr() }
     /// Calcule au plus 4096 échantillons, à lire dans `out`.

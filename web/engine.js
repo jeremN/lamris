@@ -100,6 +100,8 @@ class Engine {
   slot(id) { let k = this.slots.get(id); if (k === undefined) this.slots.set(id, k = this.slots.size); return k; }
   setPatch(P) { this.P = P; const o = flat(P, id => this.slot(id)), p = this.x.input(o.length); new Float64Array(this.x.memory.buffer, p, o.length).set(o); this.x.patch(); }
   setParam(id, v) { this.P.v[id] = v; const k = PID.get(id); if (k !== undefined) this.x.set(k, v); }
+  setQuality(k) { this.x.quality(k); }
+  morph(v, sec) { this.P.v = v; const o = IDS.map(id => { const s = spec(id, this.P); return typeof v[id] === 'number' ? v[id] : !s || id[0] === 'm' ? 0 : defOf(s); }), p = this.x.input(o.length); new Float64Array(this.x.memory.buffer, p, o.length).set(o); this.x.morph(sec); }
   setSample(id, L, R, sr) { copyIn(this.x, L, R); this.x.sample(this.slot(id), sr); this.tables(id); }
   tables(only) { for (const s of this.P.src) if (s && s.type === 'wt' && s.sample && (!only || s.sample === only)) this.x.use_table(this.slot(s.sample)); }
   noteOn(note, vel = .8, o = {}) { this.x.on(note, vel, o.take | 0, o.slice ?? -1, o.solo ? 1 : 0, Math.random() * 4294967296 >>> 0); }
@@ -119,7 +121,7 @@ const put = (P, id, r) => { const s = spec(id, P); if (!s) throw Error('paramèt
 
 /* ---------- Rendu hors ligne ---------- */
 function* offline(P, samples, o) { // o: note, vel, hold, len (s), sr, take
-  const sr = o.sr || 48000, E = new Engine(sr, 0), used = new Set(P.src.map(s => s && s.sample)); E.setPatch(P.lock ? P : { ...P, lock: true }); for (const k in samples) if (used.has(k) && samples[k]) E.setSample(k, samples[k].L, samples[k].R, samples[k].sr);
+  const sr = o.sr || 48000, E = new Engine(sr, 0), used = new Set(P.src.map(s => s && s.sample)); E.setQuality(o.q || 1); E.setPatch(P.lock ? P : { ...P, lock: true }); for (const k in samples) if (used.has(k) && samples[k]) E.setSample(k, samples[k].L, samples[k].R, samples[k].sr);
   const N = Math.ceil(o.len * sr), L = new Float32Array(N), R = new Float32Array(N), h = o.hold === undefined ? N : Math.floor(o.hold * sr); E.noteOn(o.note ?? 60, o.vel ?? .85, { take: o.take | 0, slice: o.slice, solo: o.solo }); let rel = false;
   for (let i = 0; i < N; i += BL) { if (!rel && i >= h) { E.noteOff(o.note ?? 60); rel = true; } E.render(L, R, Math.min(BL, N - i), i); if ((i / BL) % 256 === 255) yield i / N; } return { L, R, sr };
 }
@@ -145,7 +147,7 @@ if (typeof registerProcessor === 'function') registerProcessor('sampler-rec', cl
   process([i]) { const x = i[0]; if (x) for (let k = 0; k < x.length; k++) { this.b[this.n++] = x[k]; if (this.n === 2048) { this.port.postMessage(this.b, [this.b.buffer]); this.b = new Float32Array(2048); this.n = 0; } } return true; }
 });
 function command(e, d, reply) {
-  switch (d.t) { case 'p': e.setParam(d.id, d.v); break; case 'patch': e.setPatch(d.p); e.tables(); break; case 'smp': e.setSample(d.id, d.L, d.R, d.sr); break; case 'on': e.noteOn(d.n, d.v, d.o || {}); break; case 'off': e.noteOff(d.n); break; case 'panic': e.panic(); break; case 'bend': e.bend = d.v; break; case 'grab': { reply({ t: 'grab', k: d.k, a: e.grab(d.sec) }); break; } }
+  switch (d.t) { case 'p': e.setParam(d.id, d.v); break; case 'q': e.setQuality(d.v); break; case 'morph': e.morph(d.v, d.sec); break; case 'patch': e.setPatch(d.p); e.tables(); break; case 'smp': e.setSample(d.id, d.L, d.R, d.sr); break; case 'on': e.noteOn(d.n, d.v, d.o || {}); break; case 'off': e.noteOff(d.n); break; case 'panic': e.panic(); break; case 'bend': e.bend = d.v; break; case 'grab': { reply({ t: 'grab', k: d.k, a: e.grab(d.sec) }); break; } }
 }
 API.command = command;
 }
