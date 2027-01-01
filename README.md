@@ -9,7 +9,8 @@ Un synthétiseur et sampler pour fabriquer des sons, notamment pour le jeu vidé
 
 ## Dossiers
 
-- `web/` : toute l'app, sans dépendance ni étape de fabrication. `engine.js` est le moteur sonore, `presets.js` les sons de départ, `app.js` l'interface.
+- `engine/` : le moteur sonore, en Rust. C'est une bibliothèque ordinaire, réutilisable hors du navigateur ; `src/lib.rs` ajoute le pont WebAssembly.
+- `web/` : toute l'app, prête à servir. `dsp.js` est le moteur compilé, `engine.js` décrit les réglages et parle au moteur, `presets.js` contient les sons de départ, `app.js` l'interface.
 - `mac/` : l'app Mac (Electron), qui reprend `web/`. Voir `mac/LISEZMOI.md`.
 - `test/` : les vérifications.
 
@@ -20,6 +21,13 @@ Un synthétiseur et sampler pour fabriquer des sons, notamment pour le jeu vidé
     cd mac             # app Mac, Node.js 22 ou plus récent
     npm install
     npm run app
+
+## Modifier le moteur
+
+    rustup target add wasm32-unknown-unknown
+    npm run engine     # compile engine/ et réécrit web/dsp.js
+
+`test/moteur-js.js` est l'ancien moteur en JavaScript : `test/comparaison.js` vérifie que les deux donnent le même son, et `test/vitesse.js` mesure leur temps de calcul.
 
 ## Vérifier
 

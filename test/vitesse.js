@@ -1,0 +1,6 @@
+// Temps de calcul des deux moteurs : node test/vitesse.js
+const N=require('../web/engine.js'),{SAMPLES,PRESETS}=require('../web/presets.js');const O=require('./moteur-js.js');const sr=48000,smp={};for(const k in SAMPLES)smp[k]=SAMPLES[k][1](sr);
+const go=(S,p,n,sec)=>{const e=new S.Engine(sr);for(const k in smp)e.setSample(k,smp[k].L,smp[k].R,sr);e.setPatch(p);const L=new Float32Array(128),R=new Float32Array(128);let worst=0,all=0;const B=sr*sec/128|0;for(let i=0;i<n;i++)e.noteOn(40+i*3);for(let i=0;i<B;i++){const t=performance.now();e.render(L,R,128);const d=performance.now()-t;if(i>200){all+=d;worst=Math.max(worst,d)}}return [all/((B-200)*128/sr*10),worst]};
+const row=(n,a,b)=>console.log(n.padEnd(24),'JS',a[0].toFixed(1).padStart(5),'%   Rust',b[0].toFixed(1).padStart(5),'%   ×'+(a[0]/b[0]).toFixed(1),'  pire bloc',a[1].toFixed(2),'/',b[1].toFixed(2),'ms (limite 2.67)');
+const tot=[0,0];for(const q of PRESETS){const mk=()=>{const p=q.make();for(const s of p.src)if(s&&s.auto){s.slices=O.detect(smp[s.sample].L,smp[s.sample].R,sr,.65,60);delete s.auto}p.v['e0.s']=p.v['e0.s']||.8;p.lock=true;return p};go(O,mk(),4,.5);go(N,mk(),4,.5);const a=go(O,mk(),12,2),b=go(N,mk(),12,2);tot[0]+=a[0];tot[1]+=b[0];row(q.name,a,b)}
+console.log('moyenne, 12 notes : JS',(tot[0]/PRESETS.length).toFixed(1),'%, Rust',(tot[1]/PRESETS.length).toFixed(1),'%');
