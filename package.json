@@ -5,7 +5,7 @@
   "scripts": {
     "web": "npx --yes http-server web -p 8080 -c-1",
     "engine": "engine/build.sh",
-    "test": "node test/moteur.js && node test/comparaison.js && node test/interface.js && node test/micro-midi.js && node test/mes-sons.js && node test/bureau.js && node test/cadre-isole.js"
+    "test": "node test/moteur.js && node test/comparaison.js && node test/qualite.js && node test/scenes.js && node test/compo.js && node test/composer.js && node test/interface.js && node test/micro-midi.js && node test/mes-sons.js && node test/bureau.js && node test/cadre-isole.js"
   },
   "devDependencies": {
     "playwright": "^1.56.0"

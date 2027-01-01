@@ -38,11 +38,19 @@ Sources : [*lam* sur Parf Edhellen](https://elfdict.com/w/lam), [√LAM sur Elda
 
 **Modulations.** Quatre enveloppes, quatre LFO, deux courbes dessinées et huit macros, ainsi que la vélocité, la note et le hasard, peuvent agir sur les réglages.
 
+**Scènes.** Un son garde jusqu'à huit scènes, c'est-à-dire huit états de tous ses boutons. On passe de l'une à l'autre en jouant, d'un coup ou en fondu.
+
 **Timeline.** On place les sources dans le temps, avec fondus, volume, glissé de hauteur et hasard. C'est le moyen de monter un effet complet, comme un tir ou une porte.
 
 ![L'onglet Timeline : les clips d'un effet sonore](docs/timeline.png)
 
+**Composer.** On décrit une idée, et Claude propose un morceau de quelques mesures : mélodie, accords, basse, rythme. On l'écoute avec les sons de l'app, on le retouche note par note ou on demande un changement, puis on l'exporte en WAV, en boucle, en pistes séparées ou en MIDI. Dans la page Claude, la demande part directement. Ailleurs, l'app prépare le texte à coller dans une conversation avec Claude, et relit la réponse.
+
 **Export.** WAV stéréo 24 bits, seul ou en cinq variantes pour éviter la répétition dans un jeu. L'app sait aussi récupérer ce qui vient d'être joué (les 12 dernières secondes au plus) et fabriquer une boucle sans raccord audible.
+
+**Glisser-déposer.** Dans l'app Mac, une poignée « Glisser le WAV » envoie le son vers Ableton, Logic, un moteur de jeu ou le Finder. Les fichiers restent dans `Musique/Sampler`, pour que les projets les retrouvent.
+
+**Qualité.** Les filtres et les distorsions peuvent calculer deux ou quatre fois plus finement, ce qui adoucit les aigus des sons très distordus. Le réglage est séparé pour le jeu (normal au départ) et pour l'export (×4 au départ).
 
 **Sons de départ.** 25 sons, dont 16 pour le jeu vidéo :
 
@@ -89,10 +97,11 @@ L'app se trouve dans `mac/dist/Sampler-darwin-*/Sampler.app` : glisse-la dans Ap
 | `Z` `E` `T` `Y` `U` `O` (AZERTY) | Notes noires |
 | `Cmd` ou `Ctrl` + `Z` | Annuler |
 | `Cmd` ou `Ctrl` + `Maj` + `Z` | Rétablir |
+| `1` à `8` | Passer à une scène |
 | `Échap` | Abandonner une liaison de modulation |
 | `Suppr` | Effacer le clip choisi dans la timeline |
 
-Un clavier MIDI se branche depuis l'onglet **Modulations**, avec pédale, molette et potards assignables aux macros. Il faut Chrome ou l'app Mac.
+Un clavier MIDI se branche depuis l'onglet **Modulations**, avec pédale, molette et potards assignables aux macros. Le changement de programme choisit la scène. Il faut Chrome ou l'app Mac.
 
 Les sons enregistrés restent sur l'appareil. Pour les passer à un autre, **Mes sons** les range dans un fichier `.json`, échantillons compris. Si la page est hébergée dans Claude, ils se synchronisent tout seuls.
 
@@ -111,11 +120,13 @@ L'interface est en JavaScript, sans framework. Le son est calculé en Rust, comp
 | `engine/src/engine.rs` | notes, lignes d'effets, sortie |
 | `engine/src/voice.rs` | une note : modulateurs, sources, filtres |
 | `engine/src/fx.rs` | filtre et effets |
+| `engine/src/over.rs` | calcul plus fin des filtres et distorsions |
 | `engine/src/tables.rs` | tables d'ondes et détection des attaques |
 | `engine/src/patch.rs` | lecture du son à jouer |
 | `engine/src/lib.rs` | pont avec le navigateur |
 | `web/engine.js` | fiches des réglages, format des sons, export |
 | `web/presets.js` | sons de départ |
+| `web/compo.js` | onglet Composer : demande à Claude, lecture, grille, export |
 | `web/app.js` | interface |
 | `web/dsp.js` | moteur compilé, généré |
 
@@ -148,6 +159,10 @@ Ajoute-le à la fin de `PRESETS` dans `web/presets.js`, et son volume à la fin 
 |---|---|
 | `moteur.js` | justesse, niveaux, stabilité aux réglages extrêmes, boucles |
 | `comparaison.js` | même son que l'ancien moteur, gardé dans `moteur-js.js` |
+| `qualite.js` | finesse du calcul et fondu entre scènes, côté moteur |
+| `scenes.js` | scènes et qualité dans l'interface |
+| `compo.js` | instruments du compositeur, lecture des réponses, boucle, MIDI |
+| `composer.js` | l'onglet Composer, avec une réponse de Claude simulée |
 | `interface.js` | tous les onglets, les exports, le format téléphone |
 | `micro-midi.js` | micro et clavier MIDI, simulés |
 | `mes-sons.js` | synchronisation et fichiers, avec des appareils simulés |

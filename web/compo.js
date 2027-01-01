@@ -100,9 +100,9 @@ function key(n, v) { // vrai si la note a été prise en charge ici
 const hear = (n, v) => { if (!on) { key(n, v / 127); setTimeout(() => key(n, 0), 220); } };
 
 /* ---------- Rendu et export ---------- */
-async function mix({ wrap = false, only = -1 } = {}) { // wrap : la traîne de fin revient au début, pour une boucle sans raccord
+async function mix({ wrap = false, only = -1, q: fine = 1 } = {}) { // wrap : la traîne de fin revient au début, pour une boucle sans raccord
   const sr = 48000, L = len() * beat(), tail = wrap ? 0 : 5, n0 = Math.round(L * sr), N = wrap ? 2 * n0 : n0 + tail * sr, O = [new Float32Array(N), new Float32Array(N)], W = [new Float32Array(4096), new Float32Array(4096)], Q = T.tracks.map((t, i) => [t, i]).filter(([t, i]) => only < 0 ? heard(t) : i === only); let last = performance.now();
-  for (const [k, [t]] of Q.entries()) { const E = new S.Engine(sr, 0), p = patchOf(t), q = new S.Seq(E), g = db(t.vol); for (const s of p.src) if (s && s.sample) { const B = A.need(s.sample); if (B) E.setSample(s.sample, B.L, B.R, B.sr); } E.setPatch(p); E.tables(); q.set({ ev: events(t, wrap ? 2 : 1), len: L * 2 + 99, t0: 0, loop: false }, 0);
+  for (const [k, [t]] of Q.entries()) { const E = new S.Engine(sr, 0), p = patchOf(t), q = new S.Seq(E), g = db(t.vol); for (const s of p.src) if (s && s.sample) { const B = A.need(s.sample); if (B) E.setSample(s.sample, B.L, B.R, B.sr); } E.setPatch(p); E.tables(); E.setQuality(fine); q.set({ ev: events(t, wrap ? 2 : 1), len: L * 2 + 99, t0: 0, loop: false }, 0);
     for (let i = 0; i < N; i += 64) { const c = Math.min(64, N - i); q.run(i / sr, c / sr); E.render(W[0], W[1], c); for (let x = 0; x < c; x++) { O[0][i + x] += W[0][x] * g; O[1][i + x] += W[1][x] * g; } if (i % 16384 === 0 && performance.now() - last > 40) { toast('Rendu… ' + Math.round((k + i / N) / Q.length * 100) + ' %'); await new Promise(f => setTimeout(f)); last = performance.now(); } } }
   for (const X of O) for (let i = 0; i < N; i++) X[i] = lim(X[i]); const a = wrap ? { L: O[0].slice(n0), R: O[1].slice(n0), sr } : S.trim({ L: O[0], R: O[1], sr }); return a;
 }
@@ -113,9 +113,10 @@ function midi() { // fichier MIDI standard, une piste par instrument, batterie s
   return new Uint8Array(o).buffer;
 }
 async function blob(f, b) { const d = window.samplerNative ? undefined : await A.dls(); if (d === null) return toast('L’export n’est pas disponible dans cette vue.'); if (d) { try { await d.save({ filename: f, data: b }); } catch (e) { return toast(e?.code === 'declined' ? 'Export annulé.' : 'L’export n’est pas possible ici.'); } } else { const a = h('a', { href: URL.createObjectURL(b), download: f }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } toast('Fichier créé : ' + f); }
+const qx = () => [1, 2, 4].includes(store.get('qx')) ? store.get('qx') : 4; // même finesse d’export que dans le panneau Qualité
 async function out(k) { const n = A.slug(T.title); if (k === 'mid') return A.save(n, [[n + '.mid', midi()]]); if (k === 'json') return blob(n + '.json', new Blob([JSON.stringify({ format: 'sampler-morceau', v: 1, piece: T })], { type: 'application/json' }));
-  if (k === 'sep') { const F = []; for (const [i, t] of T.tracks.entries()) if (t.notes.length) F.push([`${n}-${i + 1}-${A.slug(t.name)}.wav`, S.wav(await mix({ only: i, wrap: true }))]); return F.length ? A.save(n + '-pistes', F) : toast('Aucune piste n’a de note.'); }
-  return A.save(k === 'loop' ? n + '-boucle' : n, [[(k === 'loop' ? n + '-boucle' : n) + '.wav', S.wav(await mix({ wrap: k === 'loop' }))]]); }
+  if (k === 'sep') { const F = []; for (const [i, t] of T.tracks.entries()) if (t.notes.length) F.push([`${n}-${i + 1}-${A.slug(t.name)}.wav`, S.wav(await mix({ only: i, wrap: true, q: qx() }))]); return F.length ? A.save(n + '-pistes', F) : toast('Aucune piste n’a de note.'); }
+  return A.save(k === 'loop' ? n + '-boucle' : n, [[(k === 'loop' ? n + '-boucle' : n) + '.wav', S.wav(await mix({ wrap: k === 'loop', q: qx() }))]]); }
 
 /* ---------- Demande à Claude ---------- */
 const IDEAS = ['Exploration d’une grotte, calme et mystérieux', 'Combat de boss, rapide et tendu', 'Menu d’accueil doux, façon lo-fi', 'Village au matin, joyeux, façon console rétro'];
