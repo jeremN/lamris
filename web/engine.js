@@ -113,6 +113,14 @@ class Engine {
   state() { const n = this.x.state(), A = new Float64Array(this.x.memory.buffer, this.x.numbers(), n), k = 5 + MODS.length, pos = []; for (let i = k; i < n; i += 2) pos.push([A[i], A[i + 1]]); return { n: A[0], m: Array.from(A.subarray(5, k)), t: A[1], cu: A[3] < 0 ? null : [A[3], A[4]], fc: A[2], pos }; }
 }
 
+// Joue une partition : ev = [temps en s, note, vélocité (0 pour relâcher)], triés. Sert en direct et hors ligne.
+class Seq {
+  constructor(E) { this.E = E; this.ev = []; this.held = new Set(); }
+  set(d, now) { for (const n of this.held) this.E.noteOff(n); this.held.clear(); this.ev = d.ev || []; this.len = d.len; this.t0 = d.t0; this.loop = d.loop; this.n = this.i = 0; const p = now - d.t0; if (p <= 0 || !this.ev.length) return; this.n = this.loop ? Math.floor(p / this.len) : 0; this.i = this.ev.findIndex(e => e[0] >= p - this.n * this.len); if (this.i < 0) this.next(); }
+  next() { this.i = 0; this.n++; if (!this.loop) this.ev = []; }
+  run(now, dt) { while (this.ev.length) { const [t, n, v] = this.ev[this.i]; if (this.t0 + this.n * this.len + t >= now + dt) return; if (v) { this.E.noteOn(n, v); this.held.add(n); } else { this.E.noteOff(n); this.held.delete(n); } if (++this.i >= this.ev.length) this.next(); } }
+}
+
 /* ---------- Patch ---------- */
 function newSrc(type, name) { return { type, on: true, name: name || TYPES[type].n, out: 0, env: 0, table: 0, sample: null, loop: 0, rev: false, kt: type === 'gran', mode: 'full', pick: 0, slices: [] }; }
 function initPatch() { return { name: 'Vierge', v: {}, src: [newSrc('wt', 'Onde')], flt: [{ type: 0, out: 0 }, { type: 0, out: 1 }], serial: false, lfo: [0, 1, 2, 3].map(i => ({ shape: i === 3 ? 5 : 0, trig: true, sync: false })), crv: [0, 1].map(() => ({ loop: false, pts: Array.from({ length: 33 }, (_, i) => i / 16 - 1) })), mac: ['Macro 1', 'Macro 2', 'Macro 3', 'Macro 4', 'Macro 5', 'Macro 6', 'Macro 7', 'Macro 8'], mod: [], lanes: [0, 1, 2].map(() => ({ out: 3, mute: false, fx: [null, null, null, null] })), tl: { on: false, clips: [] }, bpm: 120, seed: 4181, lock: false, mono: false }; }
@@ -135,12 +143,12 @@ let ready = Promise.resolve();
 if (typeof module !== 'undefined' && typeof require === 'function') { G.SAMPLER_DSP = require('./dsp.js'); setModule(new WebAssembly.Module(bytes())); }
 else if (G.SAMPLER_DSP) { ready = (async () => setModule(await WebAssembly.compile(bytes())))(); ready.catch(() => {}); }
 
-const API = { BL, NS, Engine, TYPES, COMMON, FLT, ENV, LFO, CRV, FX, LANE, GLOB, SHAPES, FTYPES, DIST, DIVS, TABLES, MODS, MI, spec, real, norm, defOf, clamp, dB, rng, shape, ready, bytes, tableOf, tableFromSample, detect, newSrc, initPatch, put, offline, run, trim, seamless, wav };
+const API = { BL, NS, Engine, Seq, TYPES, COMMON, FLT, ENV, LFO, CRV, FX, LANE, GLOB, SHAPES, FTYPES, DIST, DIVS, TABLES, MODS, MI, spec, real, norm, defOf, clamp, dB, rng, shape, ready, bytes, tableOf, tableFromSample, detect, newSrc, initPatch, put, offline, run, trim, seamless, wav };
 G.SE = API; if (typeof module !== 'undefined') module.exports = API;
 
 if (typeof registerProcessor === 'function') registerProcessor('sampler-engine', class extends AudioWorkletProcessor {
-  constructor(o) { super(); setModule(new WebAssembly.Module(o.processorOptions.dsp)); this.e = new Engine(sampleRate); this.k = 0; this.port.onmessage = ({ data: d }) => command(this.e, d, m => this.port.postMessage(m)); }
-  process(_, [o]) { const l = o[0], r = o[1] || o[0]; this.e.render(l, r, l.length); if (++this.k % 12 === 0) this.port.postMessage({ t: 'st', s: this.e.state() }); return true; }
+  constructor(o) { super(); setModule(new WebAssembly.Module(o.processorOptions.dsp)); const { ring, quiet } = o.processorOptions; this.e = new Engine(sampleRate, ring); this.q = new Seq(this.e); this.k = quiet ? -Infinity : 0; this.port.onmessage = ({ data: d }) => d.t === 'seq' ? this.q.set(d, currentTime) : command(this.e, d, m => this.port.postMessage(m)); this.port.postMessage({ t: 'ready' }); }
+  process(_, [o]) { const l = o[0], r = o[1] || o[0]; this.q.run(currentTime, l.length / sampleRate); this.e.render(l, r, l.length); if (++this.k % 12 === 0) this.port.postMessage({ t: 'st', s: this.e.state() }); return true; }
 });
 if (typeof registerProcessor === 'function') registerProcessor('sampler-rec', class extends AudioWorkletProcessor { // micro : renvoie des blocs bruts
   constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }

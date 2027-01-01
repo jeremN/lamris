@@ -44,6 +44,8 @@ Sources : [*lam* sur Parf Edhellen](https://elfdict.com/w/lam), [√LAM sur Elda
 
 ![L'onglet Timeline : les clips d'un effet sonore](docs/timeline.png)
 
+**Composer.** On décrit une idée, et Claude propose un morceau de quelques mesures : mélodie, accords, basse, rythme. On l'écoute avec les sons de l'app, on le retouche note par note ou on demande un changement, puis on l'exporte en WAV, en boucle, en pistes séparées ou en MIDI. Dans la page Claude, la demande part directement. Ailleurs, l'app prépare le texte à coller dans une conversation avec Claude, et relit la réponse.
+
 **Export.** WAV stéréo 24 bits, seul ou en cinq variantes pour éviter la répétition dans un jeu. L'app sait aussi récupérer ce qui vient d'être joué (les 12 dernières secondes au plus) et fabriquer une boucle sans raccord audible.
 
 **Glisser-déposer.** Dans l'app Mac, une poignée « Glisser le WAV » envoie le son vers Ableton, Logic, un moteur de jeu ou le Finder. Les fichiers restent dans `Musique/Sampler`, pour que les projets les retrouvent.
@@ -124,6 +126,7 @@ L'interface est en JavaScript, sans framework. Le son est calculé en Rust, comp
 | `engine/src/lib.rs` | pont avec le navigateur |
 | `web/engine.js` | fiches des réglages, format des sons, export |
 | `web/presets.js` | sons de départ |
+| `web/compo.js` | onglet Composer : demande à Claude, lecture, grille, export |
 | `web/app.js` | interface |
 | `web/dsp.js` | moteur compilé, généré |
 
@@ -158,6 +161,8 @@ Ajoute-le à la fin de `PRESETS` dans `web/presets.js`, et son volume à la fin 
 | `comparaison.js` | même son que l'ancien moteur, gardé dans `moteur-js.js` |
 | `qualite.js` | finesse du calcul et fondu entre scènes, côté moteur |
 | `scenes.js` | scènes et qualité dans l'interface |
+| `compo.js` | instruments du compositeur, lecture des réponses, boucle, MIDI |
+| `composer.js` | l'onglet Composer, avec une réponse de Claude simulée |
 | `interface.js` | tous les onglets, les exports, le format téléphone |
 | `micro-midi.js` | micro et clavier MIDI, simulés |
 | `mes-sons.js` | synchronisation et fichiers, avec des appareils simulés |

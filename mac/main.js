@@ -18,7 +18,7 @@ app.on('window-all-closed', () => app.quit());
 ipcMain.handle('save', async (e, files) => {
   if (e.sender !== win?.webContents || !Array.isArray(files) || !files.length) return null;
   const clean = files.map(([n, d]) => [path.basename(String(n)), Buffer.from(d)]);
-  if (clean.length === 1) { const r = await dialog.showSaveDialog(win, { defaultPath: clean[0][0], filters: [{ name: 'Audio WAV', extensions: ['wav'] }] }); if (r.canceled) return ''; await fs.writeFile(r.filePath, clean[0][1]); return path.basename(r.filePath); }
+  if (clean.length === 1) { const r = await dialog.showSaveDialog(win, { defaultPath: clean[0][0], filters: [/\.mid$/i.test(clean[0][0]) ? { name: 'Fichier MIDI', extensions: ['mid'] } : { name: 'Audio WAV', extensions: ['wav'] }] }); if (r.canceled) return ''; await fs.writeFile(r.filePath, clean[0][1]); return path.basename(r.filePath); }
   const r = await dialog.showOpenDialog(win, { title: 'Où enregistrer les fichiers ?', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return '';
   for (const [n, d] of clean) { const x = path.parse(n); let f = path.join(r.filePaths[0], n), k = 2; for (;;) { try { await fs.writeFile(f, d, { flag: 'wx' }); break; } catch (er) { if (er.code !== 'EEXIST') throw er; f = path.join(r.filePaths[0], `${x.name} ${k++}${x.ext}`); } } }
   return clean.length + ' fichiers';
