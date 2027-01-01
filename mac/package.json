@@ -5,9 +5,7 @@
   "description": "Synthétiseur et sampler",
   "main": "main.js",
   "scripts": {
-    "prestart": "node web.js",
-    "start": "electron .",
-    "preapp": "node web.js",
+    "start": "node web.js && electron .",
     "app": "node build.js"
   },
   "license": "UNLICENSED",

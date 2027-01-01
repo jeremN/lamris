@@ -1,4 +1,5 @@
 // npm run app : fabrique Sampler.app dans dist/, signée localement.
+require('./web.js');
 const { execFileSync } = require('child_process'), fs = require('fs'), path = require('path');
 (async () => {
   const { packager } = await import('@electron/packager');
