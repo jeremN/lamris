@@ -1,0 +1,19 @@
+{
+  "name": "sampler",
+  "productName": "Sampler",
+  "version": "0.2.0",
+  "description": "Synthétiseur et sampler",
+  "main": "main.js",
+  "scripts": {
+    "prestart": "node web.js",
+    "start": "electron .",
+    "preapp": "node web.js",
+    "app": "node build.js"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.3"
+  }
+}

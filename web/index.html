@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sampler</title>
+<meta name="claude:search" content="Synthétiseur et sampler jouable dans le navigateur, pour fabriquer des sons et des effets sonores. On superpose huit sources, on découpe un échantillon en tranches jouables, on module, on ajoute des effets, on enregistre au micro, on monte les sons sur une timeline et on exporte en WAV. Des sons de départ pour le jeu vidéo sont fournis. Interface sombre brun-prune, une couleur par source. Synth, sound design, SFX.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header id="top"></header>
+<nav id="tabs" role="tablist"></nav>
+<div id="arm" hidden></div>
+<main id="main"><p class="hint">Chargement du synthétiseur…</p></main>
+<footer id="dock"><div id="mods"></div><div id="play"></div></footer>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="engine.js"></script><script src="presets.js"></script><script src="app.js"></script>
+</body></html>

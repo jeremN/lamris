@@ -1,0 +1,12 @@
+{
+  "name": "sampler-dev",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "web": "npx --yes http-server web -p 8080 -c-1",
+    "test": "node test/moteur.js && node test/interface.js && node test/micro-midi.js && node test/mes-sons.js && node test/bureau.js && node test/cadre-isole.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}
